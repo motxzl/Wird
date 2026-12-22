@@ -1,0 +1,83 @@
+name: Import WIRD source
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  import-source:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download the current WIRD preview source
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE="https://wird-polish-preview-d0lmi4ij4-motxzls-projects.vercel.app"
+          files=(
+            index.html
+            style.css
+            app.css
+            redesign.css
+            features.css
+            wird-quran.css
+            fonts.css
+            polish.css
+            script.js
+            motion.js
+            features.js
+            wird-quran.js
+            manifest.json
+            favicon-v2.svg
+            sw.js
+            icons/app-icon.svg
+            icons/notification-badge.svg
+          )
+          for f in "${files[@]}"; do
+            mkdir -p "$(dirname "$f")"
+            curl --compressed -fLsS --retry 3 "$BASE/$f" -o "$f"
+          done
+          cat > vercel.json <<'JSON'
+          {
+            "rewrites": [
+              { "source": "/", "destination": "/index.html" }
+            ],
+            "headers": [
+              {
+                "source": "/sw.js",
+                "headers": [
+                  { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" },
+                  { "key": "Service-Worker-Allowed", "value": "/" }
+                ]
+              },
+              {
+                "source": "/(.*)",
+                "headers": [
+                  { "key": "X-Content-Type-Options", "value": "nosniff" },
+                  { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" }
+                ]
+              }
+            ]
+          }
+          JSON
+          cat > README.md <<'MD'
+          # WIRD
+
+          Source snapshot imported from the WIRD Vercel preview deployment.
+
+          - Preview source: https://wird-polish-preview-d0lmi4ij4-motxzls-projects.vercel.app
+          - Imported on: 2026-12-22
+          - This repository contains the static site source. The Quran reader script is stored as a normal, uncompressed JavaScript file.
+
+          To run locally, serve this directory with any static HTTP server.
+          MD
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .
+          if git diff --cached --quiet; then
+            echo "No source changes."
+            exit 0
+          fi
+          git commit -m "Import WIRD source files from Vercel preview"
+          git push origin HEAD:main

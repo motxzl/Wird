@@ -318,30 +318,44 @@ function populateReciterOptions(preferred){
  filterReciters();
 }
 async function loadReciterEditions(){
- const previous=$('wird-reciter')?.value;
- const results=await Promise.all(RECITER_CATALOG_DATA.map(async reciter=>{
-  if(reciter.unavailable||!reciter.code)return [{id:'unavailable:shaashai',name:reciter.name+' — غير متاح بتوقيت الآيات',unavailable:true,surahs:[]}];
-  try{
-   const response=await fetch('https://api.mp3quran.net/v4/recitations?reciter='+encodeURIComponent(reciter.code)+'&has=ayah_timings&all=true',{cache:'force-cache'});
-   if(!response.ok)throw Error('recitations '+response.status);
-   const data=(await response.json()).data||[];
-   const timedEditions=data.filter(item=>item.code&&item.has_ayah_timings!==false&&(item.riwayahs||[]).some(riwayah=>riwayah.code==='hafs_an_asim'));
-   const editions=await Promise.all(timedEditions.map(async item=>{
-    try{
-     const coverageResponse=await fetch('https://api.mp3quran.net/v4/recitations/'+encodeURIComponent(item.code)+'/surahs?all=true',{cache:'force-cache'});
-     if(!coverageResponse.ok)throw Error('surah timing catalogue '+coverageResponse.status);
-     const coveragePayload=await coverageResponse.json();
-     const coverage=(coveragePayload.data||[]).filter(surah=>Array.isArray(surah.timings)&&surah.timings.includes('ayah')).map(surah=>Number(surah.surah));
-     const style={murattal:'مرتل',mujawwad:'مجود',muallim:'معلّم',archival:'أرشيفي',featured:'مختار'}[item.style]||'تلاوة';
-     return {id:item.code,name:reciter.name+' — '+style+' ('+coverage.length+'/114)',surahs:coverage,reciterCode:reciter.code,style:item.style};
-    }catch(error){console.warn('WIRD timing coverage:',item.code,error);return null;}
-   }));
-   return editions.filter(Boolean);
-  }catch(error){console.warn('WIRD reciter catalogue:',reciter.name,error);return [];}
- }));
- reciterCatalog=results.flat();
- if(!reciterCatalog.some(row=>row.id==='unavailable:shaashai'))reciterCatalog.push({id:'unavailable:shaashai',name:'عبد الفتاح الشعشاعي — غير متاح بتوقيت الآيات',unavailable:true,surahs:[]});
- populateReciterOptions(previous||'mishary-alafasy/r1');
+ const select=$('wird-reciter');
+ if(select){select.disabled=true;select.innerHTML='<option value="">جارٍ تحميل القراء…</option>';}
+ const previous=select?.value;
+ try{
+  // One catalogue request only. The API already returns the exact timed-surah coverage.
+  const response=await fetch('https://api.mp3quran.net/v4/recitations?has=ayah_timings&all=true',{cache:'no-store'});
+  if(!response.ok)throw Error('recitation catalogue '+response.status);
+  const payload=await response.json();
+  const all=Array.isArray(payload.data)?payload.data:[];
+  const byReciter=new Map();
+  for(const item of all){
+   const reciterCode=item.reciter?.code;
+   if(!reciterCode||!item.code||item.has_ayah_timings!==true)continue;
+   if(!(item.riwayahs||[]).some(riwayah=>riwayah.code==='hafs_an_asim'))continue;
+   const wanted=RECITER_CATALOG_DATA.find(entry=>entry.code===reciterCode);
+   if(!wanted)continue;
+   const coverage=Array.isArray(item.coverage?.surahs)?item.coverage.surahs.map(Number):[];
+   const style={murattal:'مرتل',mujawwad:'مجود',muallim:'معلّم',archival:'أرشيفي',featured:'مختار'}[item.style]||'تلاوة';
+   const rows=byReciter.get(reciterCode)||[];
+   rows.push({id:item.code,name:wanted.name+' — '+style+' ('+coverage.length+'/114)',surahs:coverage,reciterCode,style});
+   byReciter.set(reciterCode,rows);
+  }
+  reciterCatalog=[];
+  for(const wanted of RECITER_CATALOG_DATA){
+   const editions=wanted.code?(byReciter.get(wanted.code)||[]):[];
+   if(editions.length)reciterCatalog.push(...editions);
+   else reciterCatalog.push({id:'unavailable:'+wanted.name,name:wanted.name+' — لا توجد تلاوة حفص بتوقيت الآيات',unavailable:true,surahs:[]});
+  }
+  if(!reciterCatalog.length)throw Error('لم يتم العثور على تسجيلات بتوقيت الآيات');
+  populateReciterOptions(previous||'mishary-alafasy/r1');
+  if(select)select.disabled=false;
+ }catch(error){
+  console.error('WIRD reciter catalogue:',error);
+  reciterCatalog=RECITER_CATALOG_DATA.map(wanted=>({id:'unavailable:'+wanted.name,name:wanted.name+' — تعذّر تحميل بيانات التوقيت',unavailable:true,surahs:[]}));
+  if(select){select.innerHTML='<option value="">تعذّر تحميل القراء — أعد تحميل الصفحة</option>';select.disabled=true;}
+  const note=$('wird-reciter-capability');
+  if(note)note.textContent='تعذّر تحميل قائمة القراء. تحقق من الاتصال وأعد تحميل الصفحة.';
+ }
 }
 function updateMediaSession(){
  if(!('mediaSession'in navigator))return;

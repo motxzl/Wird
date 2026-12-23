@@ -171,7 +171,7 @@ async function resolveTimedChapter(){
  if(template&&typeof template==='object')template=template.url||template.file||'';
  let audioUrl='';
  if(base&&typeof template==='string'){
-  const file=template.replace(/\\{surah(?::0?3d)?\\}/gi,String(current).padStart(3,'0')).replace(/\\{surah\\}/gi,String(current));
+  const file=template.replace(/\{surah(?::0?3d)?\}/gi,String(current).padStart(3,'0')).replace(/\{surah\}/gi,String(current));
   audioUrl=new URL(file,base.endsWith('/')?base:base+'/').href;
  }else if(typeof selected.files?.original?.url==='string')audioUrl=selected.files.original.url;
  if(!audioUrl)throw Error('missing recitation audio URL');

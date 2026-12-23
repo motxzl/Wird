@@ -153,8 +153,10 @@ async function resolveTimedChapter(){
  const name=$('wird-reciter').selectedOptions[0]?.textContent||'';
  if(!name)throw Error('لم يتم اختيار قارئ');
  // Resolve the human-readable WIRD reciter to MP3Quran's stable slug.
- const find=await fetch('https://api.mp3quran.net/v4/reciters?q='+encodeURIComponent(name)+'&all=true',{cache:'no-store'});
- if(!find.ok)throw Error('تعذر البحث عن القارئ في فهرس التوقيتات');
+ // Use the complete catalogue instead of the search endpoint: its
+ // Arabic fuzzy-search can return an empty list for names that do exist.
+ const find=await fetch('https://api.mp3quran.net/v4/reciters?all=true',{cache:'no-store'});
+ if(!find.ok)throw Error('تعذر تحميل فهرس القراء للتوقيتات');
  const found=(await find.json()).data||[];
  const wanted=normalizeReciterLabel(name);
  const reciterMatch=found.find(row=>normalizeReciterLabel(row.name)===wanted||normalizeReciterLabel(row.name_latin)===wanted)

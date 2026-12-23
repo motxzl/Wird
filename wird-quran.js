@@ -151,50 +151,45 @@ async function resolveTimedChapter(){
  const selectedId=$('wird-reciter').value,key=selectedId+'|'+current;
  if(timedAudioCache[key])return timedAudioCache[key];
  const name=$('wird-reciter').selectedOptions[0]?.textContent||'';
- if(!name)throw Error('لم يتم اختيار قارئ');
- // Resolve the human-readable WIRD reciter to MP3Quran's stable slug.
- // Use the complete catalogue instead of the search endpoint: its
- // Arabic fuzzy-search can return an empty list for names that do exist.
- const find=await fetch('https://api.mp3quran.net/v4/reciters?all=true',{cache:'no-store'});
- if(!find.ok)throw Error('تعذر تحميل فهرس القراء للتوقيتات');
+ const find=await fetch('https://api.mp3quran.net/v4/reciters?q='+encodeURIComponent(name),{cache:'force-cache'});
+ if(!find.ok)throw Error('reciter search');
  const found=(await find.json()).data||[];
  const wanted=normalizeReciterLabel(name);
- const exactName=String(name).trim();
- const reciterMatch=found.find(row=>String(row.name||'').trim()===exactName)
-  ||found.find(row=>normalizeReciterLabel(row.name)===wanted||normalizeReciterLabel(row.name_latin)===wanted)
-  ||found.find(row=>{
-   const n=normalizeReciterLabel(row.name),l=normalizeReciterLabel(row.name_latin);
-   return (n&&(n.includes(wanted)||wanted.includes(n)))||(l&&(l.includes(wanted)||wanted.includes(l)));
-  });
- if(!reciterMatch?.code)throw Error('لا يوجد تطابق لهذا القارئ في فهرس التوقيتات');
- // Request the reciter's actual editions, then choose one that explicitly
- // advertises ayah timings and includes the current surah.
- const editionsRes=await fetch('https://api.mp3quran.net/v4/recitations?reciter='+encodeURIComponent(reciterMatch.code)+'&all=true',{cache:'no-store'});
- if(!editionsRes.ok)throw Error('تعذر تحميل تسجيلات القارئ');
- const editions=(await editionsRes.json()).data||[];
- const eligible=editions.filter(item=>item.code&&item.has_ayah_timings===true&&
-  (!Array.isArray(item.coverage?.surahs)||item.coverage.surahs.includes(current)));
- if(!eligible.length)throw Error('لا توجد لهذا القارئ نسخة بتوقيت آيات لهذه السورة');
- const selected=eligible.find(item=>(item.riwayahs||[]).some(r=>r.code==='hafs_an_asim'))||eligible[0];
- const recitationPath=String(selected.code).split('/').map(encodeURIComponent).join('/');
- const [fileRes,timingRes]=await Promise.all([
-  fetch('https://api.mp3quran.net/v4/recitations/'+recitationPath+'/surahs/'+current,{cache:'no-store'}),
-  fetch('https://api.mp3quran.net/v4/recitations/'+recitationPath+'/surahs/'+current+'/ayah-timings',{cache:'no-store'})
- ]);
- if(!fileRes.ok||!timingRes.ok)throw Error('تعذر تحميل ملف الصوت أو توقيتات الآيات');
- const [filePayload,timingPayload]=await Promise.all([fileRes.json(),timingRes.json()]);
- const fileData=filePayload.data||filePayload,timingData=timingPayload.data||timingPayload;
- const audioUrl=fileData?.files?.original?.url;
- const rawRows=timingData?.ayahs||timingData?.timings||timingData?.rows||timingData?.items||[];
- const rows=rawRows.map(row=>Array.isArray(row)?row:
-  (row&&typeof row==='object'?[row.ayah??row.number,row.start_ms??row.start,row.end_ms??row.end]:[]))
-  .filter(row=>row.length>=3&&Number.isFinite(Number(row[0]))&&Number(row[0])>0&&
-   Number.isFinite(Number(row[1]))&&Number.isFinite(Number(row[2]))&&Number(row[2])>Number(row[1]))
-  .map(row=>[Number(row[0]),Number(row[1]),Number(row[2])]).sort((a,b)=>a[1]-b[1]);
- if(!audioUrl||!rows.length)throw Error('استجابة توقيتات الآيات غير مكتملة');
- const result={audioUrl,rows,reciterCode:reciterMatch.code,recitationCode:selected.code};
- timedAudioCache[key]=result;
- return result;
+ const reciterMatch=found.find(row=>normalizeReciterLabel(row.name)===wanted||normalizeReciterLabel(row.name_latin)===wanted)
+  ||found.find(row=>{const n=normalizeReciterLabel(row.name),l=normalizeReciterLabel(row.name_latin);return n&&(n.includes(wanted)||wanted.includes(n))||l&&(l.includes(wanted)||wanted.includes(l));});
+ if(!reciterMatch?.code)throw Error('No timing catalogue match for '+name);
+ const reciter=reciterMatch.code;
+ const list=await fetch('https://api.mp3quran.net/v4/recitations?reciter='+encodeURIComponent(reciter)+'&has=ayah_timings&surah='+current+'&all=true',{cache:'force-cache'});
+ if(!list.ok)throw Error('timed recitations');
+ const recitations=(await list.json()).data||[];
+ if(!recitations.length)throw Error('no timed recitation for selected surah');
+ const selected=recitations.find(x=>(x.riwayahs||[]).some(r=>r.code==='hafs_an_asim'))||recitations[0];
+ const code=selected.code;if(!code)throw Error('missing recitation code');
+ // Current MP3Quran API exposes the chapter audio URL in the recitation record.
+ const audio=selected.audio||{},base=audio.base||'';
+ let template=audio.files?.original;
+ if(template&&typeof template==='object')template=template.url||template.file||'';
+ let audioUrl='';
+ if(base&&typeof template==='string'){
+  const file=template.replace(/\\{surah(?::0?3d)?\\}/gi,String(current).padStart(3,'0')).replace(/\\{surah\\}/gi,String(current));
+  audioUrl=new URL(file,base.endsWith('/')?base:base+'/').href;
+ }else if(typeof selected.files?.original?.url==='string')audioUrl=selected.files.original.url;
+ if(!audioUrl)throw Error('missing recitation audio URL');
+ const timingRes=await fetch('https://api.mp3quran.net/v4/recitations/'+encodeURIComponent(code)+'/surahs/'+current+'/ayah-timings',{cache:'force-cache'});
+ if(!timingRes.ok)throw Error('audio timing unavailable');
+ const timingPayload=await timingRes.json(),timingData=timingPayload.data||timingPayload;
+ const rawRows=timingData?.ayahs||timingData?.timings||timingData?.rows||[];
+ let rows=rawRows.map(row=>Array.isArray(row)?row:(row&&typeof row==='object'?[row.ayah??row.number,row.start_ms??row.start,row.end_ms??row.end]:[]))
+  .filter(row=>row.length>=3&&Number.isFinite(Number(row[0]))&&Number.isFinite(Number(row[1]))&&Number.isFinite(Number(row[2]))&&Number(row[0])>=0&&Number(row[2])>Number(row[1]))
+  .map(row=>row.map(Number)).sort((a,b)=>a[1]-b[1]);
+ if(!rows.length)throw Error('incomplete ayah timings');
+ // MP3Quran uses zero-based indexes for most surahs, but Al-Fatiha's
+ // timing feed is one-based. Normalize both formats to local ayah indexes.
+ const zeroBased=rows.some(row=>row[0]===0);
+ if(!zeroBased)rows=rows.map(row=>[row[0]-1,row[1],row[2]]);
+ rows=rows.filter(row=>row[0]>=0&&row[0]<currentAyahs.length);
+ if(!rows.length)throw Error('timing indexes do not match surah');
+ const result={audioUrl,rows,reciterCode:reciter,recitationCode:code};timedAudioCache[key]=result;return result;
 }
 async function playWholeSurah(){
  if(!currentAyahs.length)return;const a=$('wird-audio'),surah=surahs.find(s=>s.number===current);currentAyahTimings=[];currentAyahIndex=0;
@@ -244,7 +239,7 @@ function syncTimedAyah(){
   document.querySelectorAll('.wird-ayah-text.is-playing').forEach(el=>el.classList.remove('is-playing'));
   return;
  }
- const nextIndex=Number(rows[found][0])-1;
+ const nextIndex=Number(rows[found][0]);
  if(!Number.isInteger(nextIndex)||nextIndex<0||nextIndex>=currentAyahs.length)return;
  const pageIndex=mushafPages.findIndex(p=>p.ayahs.includes(currentAyahs[nextIndex]));
  currentAyahIndex=nextIndex;

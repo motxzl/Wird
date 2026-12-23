@@ -143,9 +143,9 @@ function setMushafZoom(value){mushafZoom=value;const frame=document.querySelecto
 function fitMushafPage(){const verses=$('wird-verses');if(!verses||!mushafWide)return;const baseSize=25*mushafZoom;verses.style.setProperty('--mushaf-font-size',baseSize+'px');verses.style.setProperty('--mushaf-line-height','1.8');let size=baseSize;for(let n=0;n<8&&verses.scrollHeight>verses.clientHeight+2;n++){size*=.94;verses.style.setProperty('--mushaf-font-size',size+'px');verses.style.setProperty('--mushaf-line-height','1.72');}}
 function normalizeReciterLabel(value){
  return String(value||'').toLocaleLowerCase('ar').normalize('NFD')
-  .replace(/[\\u064B-\\u065F\\u0670\\u06D6-\\u06ED]/g,'')
+  .replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/g,'')
   .replace(/[أإآٱ]/g,'ا').replace(/[ىي]/g,'ي')
-  .replace(/[^\\p{L}\\p{N}]+/gu,'');
+  .replace(/[^\p{L}\p{N}]+/gu,'');
 }
 async function resolveTimedChapter(){
  const selectedId=$('wird-reciter').value,key=selectedId+'|'+current;
@@ -174,8 +174,8 @@ async function resolveTimedChapter(){
  const filePayload=await fileRes.json(),timingPayload=await timingRes.json();
  const fileData=filePayload.data||filePayload,timingData=timingPayload.data||timingPayload;
  const audioUrl=fileData?.files?.original?.url;
- const rawRows=timingData?.ayahs||timingData?.timings||[];
- const rows=rawRows.filter(row=>Array.isArray(row)&&row.length>=3&&Number(row[0])>0&&Number(row[2])>Number(row[1])).sort((a,b)=>a[1]-b[1]);
+ const rawRows=timingData?.ayahs||timingData?.timings||timingData?.rows||timingData?.items||[];
+ const rows=rawRows.map(row=>Array.isArray(row)?row:(row&&typeof row==='object'?[row.ayah??row.number,row.start_ms??row.start,row.end_ms??row.end]:[])).filter(row=>row.length>=3&&Number.isFinite(Number(row[0]))&&Number(row[0])>0&&Number.isFinite(Number(row[1]))&&Number.isFinite(Number(row[2]))&&Number(row[2])>Number(row[1])).map(row=>row.map(Number)).sort((a,b)=>a[1]-b[1]);
  if(!audioUrl||!rows.length)throw Error('incomplete ayah timings');
  const result={audioUrl,rows,reciterCode:reciter,recitationCode:code};timedAudioCache[key]=result;return result;
 }

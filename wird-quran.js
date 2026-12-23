@@ -325,7 +325,7 @@ async function loadReciterEditions(){
    const response=await fetch('https://api.mp3quran.net/v4/recitations?reciter='+encodeURIComponent(reciter.code)+'&has=ayah_timings&all=true',{cache:'force-cache'});
    if(!response.ok)throw Error('recitations '+response.status);
    const data=(await response.json()).data||[];
-   return data.filter(item=>item.code&&item.has_ayah_timings!==false).map(item=>{
+   return data.filter(item=>item.code&&item.has_ayah_timings!==false&&(item.riwayahs||[]).some(riwayah=>riwayah.code==='hafs_an_asim')).map(item=>{
     const style={murattal:'مرتل',mujawwad:'مجود',muallim:'معلّم',archival:'أرشيفي',featured:'مختار'}[item.style]||'تلاوة';
     const coverage=Array.isArray(item.coverage?.surahs)?item.coverage.surahs:[];
     return {id:item.code,name:reciter.name+' — '+style+' ('+coverage.length+'/114)',surahs:coverage,reciterCode:reciter.code,style:item.style};

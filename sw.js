@@ -1,5 +1,5 @@
-const CACHE_VERSION = 'wird-shell-v14';
-const APP_SHELL = ['./','./index.html','./style.css','./app.css','./redesign.css?v=15','./features.css','./wird-quran.css?v=3','./fonts.css','./polish.css?v=4','./script.js?v=6','./motion.js','./features.js?v=3','./wird-quran.js?v=11','./manifest.json?v=6','./favicon-v2.svg?v=1','./icons/app-icon.svg?v=5','./icons/app-icon.svg?v=7','./icons/notification-badge.svg?v=1'];
+const CACHE_VERSION = 'wird-shell-v15';
+const APP_SHELL = ['./','./index.html','./style.css','./app.css','./redesign.css?v=15','./features.css','./wird-quran.css?v=3','./fonts.css','./polish.css?v=4','./script.js?v=6','./motion.js','./features.js?v=3','./wird-quran.js?v=12','./manifest.json?v=6','./favicon-v2.svg?v=1','./icons/app-icon.svg?v=5','./icons/app-icon.svg?v=7','./icons/notification-badge.svg?v=1'];
 const APP_SHELL_PATHS = APP_SHELL.map(path => new URL(path, self.location).pathname);
 const API_HOSTS = new Set(['api.aladhan.com','api.alquran.cloud','fonts.googleapis.com','fonts.gstatic.com']);
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE_VERSION).then(cache=>cache.addAll(APP_SHELL)).then(()=>self.skipWaiting())));

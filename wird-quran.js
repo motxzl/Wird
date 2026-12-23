@@ -65,7 +65,7 @@ function mount(){
  $('wird-audio').addEventListener('loadedmetadata',updateAudioProgress);
  $('wird-audio').addEventListener('ended',()=>{if(audioMode==='ayah'&&currentAyahIndex<currentAyahs.length-1){playAyah(currentAyahIndex+1,true);return;}setPlayButton(false);$('wird-audio-status').textContent=audioMode==='surah'?'اكتملت السورة':'اكتملت الآيات';if('mediaSession'in navigator)navigator.mediaSession.playbackState='none';});
  $('wird-reciter').addEventListener('change',()=>{audioLoadSequence++;const a=$('wird-audio');a.pause();a.removeAttribute('src');a.load();$('wird-audio-title').textContent='تم تغيير القارئ';$('wird-audio-status').textContent='اضغط تشغيل لاستكمال التلاوة بالقارئ الجديد';setPlayButton(false);});$('wird-reciter-search').addEventListener('input',filterReciters);loadReciterEditions();
- $('wird-audio').addEventListener('play',()=>{setPlayButton(true);$('wird-audio-status').textContent='التلاوة تعمل الآن';if(audioMode==='ayah'){document.querySelectorAll('.wird-ayah-text.is-playing').forEach(el=>el.classList.remove('is-playing'));const active=document.querySelector('.wird-ayah-text[data-ayah-index="'+currentAyahIndex+'"]');if(active)active.classList.add('is-playing');}else if(currentAyahTimings.length)syncTimedAyah();updateMediaSession();});
+ $('wird-audio').addEventListener('play',()=>{setPlayButton(true);$('wird-audio-status').textContent='التلاوة تعمل الآن';if(audioMode==='ayah'){markPlayingAyah(currentAyahIndex);}else if(currentAyahTimings.length)syncTimedAyah();updateMediaSession();});
  $('wird-audio').addEventListener('pause',()=>{setPlayButton(false);if($('wird-audio').currentTime>0)$('wird-audio-status').textContent='متوقف مؤقتًا';if('mediaSession'in navigator)navigator.mediaSession.playbackState='paused';});
  $('wird-audio').addEventListener('error',audioError);
 
@@ -232,6 +232,14 @@ async function getAyahAudioUrl(surahNumber,reciter,ayahNumber){
  if(!ayah?.number||!bitrate)throw Error('This reciter has no verified ayah-by-ayah audio');
  return 'https://cdn.islamic.network/quran/audio/'+bitrate+'/'+encodeURIComponent(reciter)+'/'+ayah.number+'.mp3';
 }
+function markPlayingAyah(index){
+ const target=Number(index);if(!Number.isInteger(target)||target<0||target>=currentAyahs.length)return;
+ currentAyahIndex=target;
+ document.querySelectorAll('.wird-ayah-text.is-playing').forEach(el=>el.classList.remove('is-playing'));
+ const active=document.querySelector('.wird-ayah-text[data-ayah-index="'+target+'"]');
+ if(active){active.classList.add('is-playing');active.setAttribute('aria-current','true');}
+ $('wird-audio-current').textContent='الآية '+currentAyahs[target].numberInSurah+' من '+currentAyahs.length;
+}
 async function playAyah(index,keepMode=false){
  if(!currentAyahs.length)return;
  currentAyahTimings=[];
@@ -250,7 +258,7 @@ async function playAyah(index,keepMode=false){
   if(requestId!==audioLoadSequence||current!==surahNumber||$('wird-reciter').value!==reciter)return;
   if(a.src!==src){a.pause();a.src=src;a.load();}
   await a.play();
-  if(requestId===audioLoadSequence){setPlayButton(true);$('wird-audio-status').textContent='التلاوة تعمل الآن';updateMediaSession();}
+  if(requestId===audioLoadSequence){setPlayButton(true);markPlayingAyah(currentAyahIndex);$('wird-audio-status').textContent='التلاوة تعمل الآن';updateMediaSession();}
  }catch(error){if(requestId===audioLoadSequence){console.warn('WIRD ayah audio:',error);audioError();}}
 }
 function populateReciterOptions(preferred){const select=$('wird-reciter');if(!select)return;const rows=reciterCatalog.filter(row=>audioMode==='ayah'?row.ayahBitrate:row.surahBitrate).sort((a,b)=>a.name.localeCompare(b.name,'ar'));select.innerHTML=rows.map(row=>'<option value="'+esc(row.id)+'">'+esc(row.name)+'</option>').join('');const target=rows.some(row=>row.id===preferred)?preferred:(rows.some(row=>row.id==='ar.alafasy')?'ar.alafasy':rows[0]?.id);if(target)select.value=target;ayahAudioBitrates=Object.fromEntries(rows.filter(row=>row.ayahBitrate).map(row=>[row.id,row.ayahBitrate]));surahAudioBitrates=Object.fromEntries(rows.filter(row=>row.surahBitrate).map(row=>[row.id,row.surahBitrate]));const note=$('wird-reciter-capability');if(note)note.textContent=rows.length+' قارئ متاح · '+(audioMode==='ayah'?'آية بآية':'السورة كاملة');filterReciters();}

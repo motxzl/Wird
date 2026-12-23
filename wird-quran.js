@@ -166,9 +166,10 @@ async function resolveTimedChapter(){
  if(!recitations.length)throw Error('no timed recitation for selected surah');
  const selected=recitations.find(x=>(x.riwayahs||[]).some(r=>r.code==='hafs_an_asim'))||recitations[0];
  const code=selected.code;if(!code)throw Error('missing recitation code');
+ const recitationPath=String(code).split('/').map(encodeURIComponent).join('/');
  const [fileRes,timingRes]=await Promise.all([
-  fetch('https://api.mp3quran.net/v4/recitations/'+encodeURIComponent(code)+'/surahs/'+current,{cache:'force-cache'}),
-  fetch('https://api.mp3quran.net/v4/recitations/'+encodeURIComponent(code)+'/surahs/'+current+'/ayah-timings?all=true',{cache:'force-cache'})
+  fetch('https://api.mp3quran.net/v4/recitations/'+recitationPath+'/surahs/'+current,{cache:'force-cache'}),
+  fetch('https://api.mp3quran.net/v4/recitations/'+recitationPath+'/surahs/'+current+'/ayah-timings?all=true',{cache:'force-cache'})
  ]);
  if(!fileRes.ok||!timingRes.ok)throw Error('audio timing unavailable');
  const filePayload=await fileRes.json(),timingPayload=await timingRes.json();
@@ -214,13 +215,31 @@ function updateAudioProgress(){
  if(audioMode==='surah'&&currentAyahTimings.length)syncTimedAyah();
 }
 function syncTimedAyah(){
- const a=$('wird-audio'),time=a.currentTime*1000,rows=currentAyahTimings;let lo=0,hi=rows.length-1,found=-1;
- while(lo<=hi){const mid=(lo+hi)>>1,row=rows[mid];if(time<row[1])hi=mid-1;else if(time>=row[2])lo=mid+1;else{found=mid;break;}}
- if(found<0){document.querySelectorAll('.wird-ayah-text.is-playing').forEach(el=>el.classList.remove('is-playing'));return;}const nextIndex=rows[found][0]-1;if(nextIndex<0||nextIndex>=currentAyahs.length||nextIndex===currentAyahIndex)return;
- currentAyahIndex=nextIndex;const pageIndex=mushafPages.findIndex(p=>p.ayahs.includes(currentAyahs[nextIndex]));
- if(pageIndex>=0&&pageIndex!==mushafPageIndex){mushafPageIndex=pageIndex;renderMushafPage();}
- else{const old=document.querySelector('.wird-ayah-text.is-playing');if(old)old.classList.remove('is-playing');const active=document.querySelector('.wird-ayah-text[data-ayah-index="'+nextIndex+'"]');if(active)active.classList.add('is-playing');}
- $('wird-audio-current').textContent='الآية '+currentAyahs[nextIndex].numberInSurah+' من '+currentAyahs.length;
+ const a=$('wird-audio'),time=a.currentTime*1000,rows=currentAyahTimings;
+ if(!rows.length||!Number.isFinite(time))return;
+ let lo=0,hi=rows.length-1,found=-1;
+ while(lo<=hi){
+  const mid=(lo+hi)>>1,row=rows[mid];
+  if(time<row[1])hi=mid-1;
+  else if(time>=row[2])lo=mid+1;
+  else{found=mid;break;}
+ }
+ if(found<0){
+  document.querySelectorAll('.wird-ayah-text.is-playing').forEach(el=>el.classList.remove('is-playing'));
+  return;
+ }
+ const nextIndex=Number(rows[found][0])-1;
+ if(!Number.isInteger(nextIndex)||nextIndex<0||nextIndex>=currentAyahs.length)return;
+ const pageIndex=mushafPages.findIndex(p=>p.ayahs.includes(currentAyahs[nextIndex]));
+ currentAyahIndex=nextIndex;
+ if(pageIndex>=0&&pageIndex!==mushafPageIndex){
+  mushafPageIndex=pageIndex;
+  renderMushafPage();
+ }else{
+  // Re-apply the mark even when the index is unchanged; the first ayah
+  // otherwise stays unmarked because it is already the initial index (0).
+  markPlayingAyah(nextIndex);
+ }
 }
 function audioError(){
  $('wird-audio-title').textContent=audioMode==='surah'?'تعذر تحميل ملف السورة كاملة':'تعذر تحميل الآية الصوتية';

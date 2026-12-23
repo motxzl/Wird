@@ -301,6 +301,22 @@ async function playAyah(index,keepMode=false){
   if(requestId===audioLoadSequence){ayahAdvancePending=false;setPlayButton(true);markPlayingAyah(currentAyahIndex);$('wird-audio-status').textContent='التلاوة تعمل مع تتبّع الآيات';updateMediaSession();}
  }catch(error){if(requestId===audioLoadSequence){ayahAdvancePending=false;console.warn('WIRD ayah audio:',error);audioError();}}
 }
+function filterReciters(){
+ const select=$('wird-reciter'),search=$('wird-reciter-search');
+ if(!select)return;
+ const query=String(search?.value||'').trim().toLocaleLowerCase('ar');
+ const previous=select.value;
+ const rows=reciterCatalog.filter(row=>!query||row.name.toLocaleLowerCase('ar').includes(query));
+ select.innerHTML=rows.map(row=>{
+  const unavailable=!!row.unavailable||!row.surahs?.includes(current);
+  return '<option value="'+esc(row.id)+'" '+(unavailable?'disabled':'')+'>'+esc(row.name)+'</option>';
+ }).join('')||'<option value="">لا توجد نتائج مطابقة</option>';
+ if(rows.some(row=>row.id===previous))select.value=previous;
+ else{
+  const first=rows.find(row=>!row.unavailable&&row.surahs?.includes(current));
+  if(first)select.value=first.id;
+ }
+}
 function populateReciterOptions(preferred){
  const select=$('wird-reciter');if(!select)return;
  const rows=reciterCatalog;

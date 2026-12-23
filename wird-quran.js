@@ -175,7 +175,7 @@ async function resolveTimedChapter(){
  const recitationPath=String(selected.code).split('/').map(encodeURIComponent).join('/');
  const [fileRes,timingRes]=await Promise.all([
   fetch('https://api.mp3quran.net/v4/recitations/'+recitationPath+'/surahs/'+current,{cache:'no-store'}),
-  fetch('https://api.mp3quran.net/v4/recitations/'+recitationPath+'/surahs/'+current+'/ayah-timings?all=true',{cache:'no-store'})
+  fetch('https://api.mp3quran.net/v4/recitations/'+recitationPath+'/surahs/'+current+'/ayah-timings',{cache:'no-store'})
  ]);
  if(!fileRes.ok||!timingRes.ok)throw Error('تعذر تحميل ملف الصوت أو توقيتات الآيات');
  const [filePayload,timingPayload]=await Promise.all([fileRes.json(),timingRes.json()]);

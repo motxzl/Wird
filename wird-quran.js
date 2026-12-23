@@ -159,7 +159,9 @@ async function resolveTimedChapter(){
  if(!find.ok)throw Error('تعذر تحميل فهرس القراء للتوقيتات');
  const found=(await find.json()).data||[];
  const wanted=normalizeReciterLabel(name);
- const reciterMatch=found.find(row=>normalizeReciterLabel(row.name)===wanted||normalizeReciterLabel(row.name_latin)===wanted)
+ const exactName=String(name).trim();
+ const reciterMatch=found.find(row=>String(row.name||'').trim()===exactName)
+  ||found.find(row=>normalizeReciterLabel(row.name)===wanted||normalizeReciterLabel(row.name_latin)===wanted)
   ||found.find(row=>{
    const n=normalizeReciterLabel(row.name),l=normalizeReciterLabel(row.name_latin);
    return (n&&(n.includes(wanted)||wanted.includes(n)))||(l&&(l.includes(wanted)||wanted.includes(l)));

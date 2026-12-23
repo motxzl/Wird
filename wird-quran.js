@@ -325,11 +325,18 @@ async function loadReciterEditions(){
    const response=await fetch('https://api.mp3quran.net/v4/recitations?reciter='+encodeURIComponent(reciter.code)+'&has=ayah_timings&all=true',{cache:'force-cache'});
    if(!response.ok)throw Error('recitations '+response.status);
    const data=(await response.json()).data||[];
-   return data.filter(item=>item.code&&item.has_ayah_timings!==false&&(item.riwayahs||[]).some(riwayah=>riwayah.code==='hafs_an_asim')).map(item=>{
-    const style={murattal:'مرتل',mujawwad:'مجود',muallim:'معلّم',archival:'أرشيفي',featured:'مختار'}[item.style]||'تلاوة';
-    const coverage=Array.isArray(item.coverage?.surahs)?item.coverage.surahs:[];
-    return {id:item.code,name:reciter.name+' — '+style+' ('+coverage.length+'/114)',surahs:coverage,reciterCode:reciter.code,style:item.style};
-   });
+   const timedEditions=data.filter(item=>item.code&&item.has_ayah_timings!==false&&(item.riwayahs||[]).some(riwayah=>riwayah.code==='hafs_an_asim'));
+   const editions=await Promise.all(timedEditions.map(async item=>{
+    try{
+     const coverageResponse=await fetch('https://api.mp3quran.net/v4/recitations/'+encodeURIComponent(item.code)+'/surahs?all=true',{cache:'force-cache'});
+     if(!coverageResponse.ok)throw Error('surah timing catalogue '+coverageResponse.status);
+     const coveragePayload=await coverageResponse.json();
+     const coverage=(coveragePayload.data||[]).filter(surah=>Array.isArray(surah.timings)&&surah.timings.includes('ayah')).map(surah=>Number(surah.surah));
+     const style={murattal:'مرتل',mujawwad:'مجود',muallim:'معلّم',archival:'أرشيفي',featured:'مختار'}[item.style]||'تلاوة';
+     return {id:item.code,name:reciter.name+' — '+style+' ('+coverage.length+'/114)',surahs:coverage,reciterCode:reciter.code,style:item.style};
+    }catch(error){console.warn('WIRD timing coverage:',item.code,error);return null;}
+   }));
+   return editions.filter(Boolean);
   }catch(error){console.warn('WIRD reciter catalogue:',reciter.name,error);return [];}
  }));
  reciterCatalog=results.flat();
